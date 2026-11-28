@@ -9,7 +9,7 @@
 html,body{height:100%;background:#0b0d17;color:#fff;font-family:system-ui,"Segoe UI",Roboto,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
 .hide{display:none!important}
 #app{position:fixed;inset:0;display:flex;flex-direction:column}
-#bar{display:flex;gap:4px;padding:4px;background:#141829;border-bottom:2px solid #262c48;overflow-x:auto;flex:0 0 auto;align-items:stretch;scrollbar-width:thin}
+#bar{display:flex;gap:4px;padding:4px;background:#141829;border-bottom:2px solid #262c48;overflow:hidden;flex:0 0 auto;align-items:stretch;scrollbar-width:thin}
 .tool{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;width:60px;padding:2px;border-radius:8px;background:#1e2340;border:2px solid transparent;color:#cfd6ff;font-size:11px;cursor:pointer;position:relative;line-height:1.15}
 .tool canvas{width:30px;height:30px}
 .tool .emo{font-size:22px;height:30px;display:flex;align-items:center}
@@ -43,7 +43,7 @@ html,body{height:100%;background:#0b0d17;color:#fff;font-family:system-ui,"Segoe
 <body>
 <div id="app">
   <div id="bar">
-    <div id="tools" style="display:flex;gap:4px"></div>
+    <div id="tools" style="display:flex;gap:4px;flex:1 1 auto;min-width:0;overflow-x:auto"></div>
     <div class="sep"></div>
     <button class="btn alt" id="undoBtn">↶ Undo</button>
     <button class="btn alt" id="rotBtn">↔ Face ◀</button>
