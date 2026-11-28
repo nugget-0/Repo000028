@@ -59,6 +59,7 @@ html,body{height:100%;background:#0b0d17;color:#fff;font-family:system-ui,"Segoe
           <b>Careful:</b> bots adapt — whatever kills them most, they armor up against next wave.
         </div>
         <p id="bestTxt"></p>
+        <button class="btn big hide" id="contBtn">CONTINUE</button>
         <button class="btn big" id="playBtn">PLAY</button>
       </div>
     </div>
@@ -472,6 +473,7 @@ function endWave(){
   toast('Wave '+G.wave+' cleared! +$'+bonus,'#7dffb0');
   adaptBots();
   G.phase='build';G.timer=18;
+  saveGame();
   sfx(520,0.25,'triangle',0.05,520);
 }
 function adaptBots(){
@@ -880,10 +882,43 @@ document.getElementById('expandBtn').addEventListener('click',expandMap);
 document.getElementById('resumeBtn').addEventListener('click',togglePause);
 function togglePause(){if(state!=='play')return;G.paused=!G.paused;document.getElementById('pauseOv').classList.toggle('hide',!G.paused);}
 
-function showBest(){document.getElementById('bestTxt').textContent=best?'Best: wave '+best:'';}
+// ---------- save / load (localStorage) ----------
+const SAVE_KEY='nuggetcore_save';
+function readSave(){try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');return s&&s.v===1?s:null;}catch(e){return null;}}
+function clearSave(){try{localStorage.removeItem(SAVE_KEY);}catch(e){}}
+function saveGame(){
+  if(state!=='play'||!G||G.phase!=='build')return; // only build-phase snapshots (no mid-wave saves)
+  const data={v:1,money:G.money,wave:G.wave,kills:G.kills,adapt:G.adapt,expands:G.expands,cols:COLS,
+    parts:partList.map(p=>[p.type,p.c,p.r,Math.round(p.hp),p.dir])};
+  try{localStorage.setItem(SAVE_KEY,JSON.stringify(data));}catch(e){}
+}
+function loadGame(s){
+  newGame();
+  G.money=s.money;G.wave=s.wave;G.kills=s.kills||0;G.adapt=s.adapt||{};G.expands=s.expands||0;
+  COLS=Math.max(START_COLS,Math.min(MAX_COLS,s.cols||START_COLS));W=COLS*T;P.x=W-80;resize();
+  for(const [type,c,r,hp,dir] of s.parts||[]){
+    const d=PARTS[type];if(!d||c<0||c>=COLS||r<0||r>=GROUND_ROW||grid[r][c])continue;
+    const p={type,c,r,hp:Math.min(d.hp||1,hp||1),maxHp:d.hp||1,dir:dir||1,cd:0,anim:0,aim:(dir||1)<0?Math.PI:0,hitT:0,powered:false,bx0:0,bx1:0};
+    grid[r][c]=p;partList.push(p);
+  }
+  recomputePower();
+  G.phase='build';G.timer=18;
+  toasts=[];toast('Progress loaded — wave '+(G.wave+1)+' next','#7dffb0');
+}
+setInterval(saveGame,1500);
+function showBest(){
+  document.getElementById('bestTxt').textContent=best?'Best: wave '+best:'';
+  const s=readSave(),cb=document.getElementById('contBtn');
+  cb.classList.toggle('hide',!s);
+  if(s)cb.textContent='CONTINUE (wave '+(s.wave+1)+')';
+  document.getElementById('playBtn').textContent=s?'NEW GAME':'PLAY';
+}
 showBest();
-function play(){
-  initAudio();newGame();state='play';
+document.getElementById('contBtn').addEventListener('click',()=>{const s=readSave();if(s)play(s);});
+function play(save){
+  initAudio();
+  if(save&&save.v===1)loadGame(save);else{clearSave();newGame();}
+  state='play';
   document.getElementById('menu').classList.add('hide');
   document.getElementById('over').classList.add('hide');
   document.getElementById('pauseOv').classList.add('hide');
@@ -892,7 +927,7 @@ document.getElementById('playBtn').addEventListener('click',play);
 document.getElementById('againBtn').addEventListener('click',play);
 function gameOver(){
   if(state!=='play')return;
-  state='over';
+  state='over';clearSave();
   burst(P.x+P.w/2,P.y+P.h/2,'#ffc83d',60,500,600,5,1.2);
   sfx(200,0.8,'sawtooth',0.07,-170);
   const reached=Math.max(0,G.wave);
