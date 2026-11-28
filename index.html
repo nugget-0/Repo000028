@@ -45,6 +45,7 @@ html,body{height:100%;background:#0b0d17;color:#fff;font-family:system-ui,"Segoe
   <div id="bar">
     <div id="tools" style="display:flex;gap:4px"></div>
     <div class="sep"></div>
+    <button class="btn alt" id="undoBtn">↶ Undo</button>
     <button class="btn alt" id="rotBtn">↔ Face ◀</button>
     <button class="btn" id="startBtn">▶ Start wave</button>
     <button class="btn alt" id="pauseBtn">⏸</button>
@@ -64,7 +65,7 @@ html,body{height:100%;background:#0b0d17;color:#fff;font-family:system-ui,"Segoe
         <p>You are the core. Bots pour out of the portal and want to reach you. Build traps out of parts, combine them, and survive.</p>
         <div class="how">
           <b>Move</b> A/D or ←/→ · <b>Jump</b> W/Space · <b>Sprint</b> Shift · <b>Punch</b> F<br>
-          <b>Build</b> pick a part (1–0), click to place, drag to paint walls · <b>Sell</b> right-click or X<br>
+          <b>Build</b> pick a part (1–0), click to place · <b>Sell</b> right-click or X · <b>Undo</b> Z<br>
           <b>R</b> flips fans/lasers · <b>Enter</b> starts the wave early (bonus $)<br>
           <b>Combos:</b> Batteries power the parts touching them. Lasers need power. Fans push bots back into saws &amp; spikes.<br>
           <b>Careful:</b> bots adapt — whatever kills them most, they armor up against next wave.
@@ -143,6 +144,7 @@ function newGame(){
   G={money:150,wave:0,phase:'build',timer:30,queue:[],spawnT:0,adapt:{},dmgLog:{},kills:0,shake:0,paused:false,time:0};
   P={x:W-140,y:GY-34,w:20,h:34,vx:0,vy:0,onGround:false,face:-1,hp:100,maxHp:100,hurtT:0,lastHit:9,
      punchT:0,punchCd:0,punchBuf:0,jumpBuf:0,coyote:0,anim:0,hitC:null};
+  undoStack=[];
   toast('Build defenses! Bots come out of the portal on the left.','#ffc83d');
   lastMoney=-1;
 }
@@ -216,6 +218,7 @@ function placePart(type,c,r,quiet){
   const d=PARTS[type];
   const p={type,c,r,hp:d.hp||1,maxHp:d.hp||1,dir:d.dir?placeDir:1,cd:0,anim:0,aim:placeDir<0?Math.PI:0,hitT:0,powered:false,bx0:0,bx1:0};
   grid[r][c]=p;partList.push(p);G.money-=d.cost;
+  pushUndo({kind:'place',part:p,cost:d.cost});
   burst(c*T+T/2,r*T+T/2,'#cfd6ff',6,120,400,2,0.35);
   sfx(520,0.05,'triangle',0.04,200);
   recomputePower();
@@ -242,7 +245,37 @@ function sellAt(c,r){
   const refund=Math.floor(d.cost*0.6*(d.solid?p.hp/p.maxHp:1));
   G.money+=refund;floatText(c*T+T/2,r*T,'+$'+refund,'#ffd76a');
   sfx(700,0.06,'triangle',0.04,-300);
+  pushUndo({kind:'sell',type:p.type,c,r,dir:p.dir,hp:p.hp,refund});
   removePart(p);
+}
+// ---------- undo ----------
+let undoStack=[];
+function pushUndo(a){undoStack.push(a);if(undoStack.length>60)undoStack.shift();}
+function undo(){
+  if(state!=='play'||!G||G.paused)return;
+  while(undoStack.length){
+    const a=undoStack.pop();
+    if(a.kind==='place'){
+      const p=a.part;
+      if(grid[p.r][p.c]!==p)continue; // already destroyed or sold, skip it
+      const d=PARTS[p.type];
+      const back=Math.floor(a.cost*(d.solid?p.hp/p.maxHp:1));
+      G.money+=back;floatText(p.c*T+T/2,p.r*T,'Undo +$'+back,'#9ad0ff');
+      removePart(p);
+    }else{
+      const {type,c,r}=a,d=PARTS[type];
+      if(grid[r][c]||G.money<a.refund||(d.support&&!solidAt(c,r+1))){floatText(c*T+T/2,r*T,"Can't undo",'#ff8a8a');return;}
+      if(d.solid){const x=c*T,y=r*T;if(rectHit(P,x,y,T,T))return floatText(x+T/2,y,"You're in the way",'#ff8a8a');
+        for(const b of bots)if(!b.flying&&!b.dead&&rectHit(b,x,y,T,T))return floatText(x+T/2,y,'A bot is in the way','#ff8a8a');}
+      const p={type,c,r,hp:a.hp,maxHp:d.hp||1,dir:a.dir,cd:0,anim:0,aim:a.dir<0?Math.PI:0,hitT:0,powered:false,bx0:0,bx1:0};
+      grid[r][c]=p;partList.push(p);G.money-=a.refund;
+      floatText(c*T+T/2,r*T,'Undo -$'+a.refund,'#9ad0ff');
+      recomputePower();
+    }
+    sfx(450,0.06,'triangle',0.04,-200);
+    return;
+  }
+  toast('Nothing to undo','#9ad0ff');
 }
 function recomputePower(){
   for(const p of partList)p.powered=false;
@@ -851,6 +884,7 @@ function refreshUI(){
 const rotBtn=document.getElementById('rotBtn');
 function setDir(d){placeDir=d;rotBtn.textContent='↔ Face '+(d<0?'◀':'▶');}
 rotBtn.addEventListener('click',()=>setDir(-placeDir));
+document.getElementById('undoBtn').addEventListener('click',undo);
 document.getElementById('startBtn').addEventListener('click',()=>{if(state==='play'&&G)startWave();});
 document.getElementById('pauseBtn').addEventListener('click',togglePause);
 document.getElementById('resumeBtn').addEventListener('click',togglePause);
@@ -889,6 +923,7 @@ window.addEventListener('keydown',e=>{
     if(k==='w'||k===' '||k==='arrowup')P.jumpBuf=0.13;
     if(k==='f'||k==='j')P.punchBuf=0.15;
     if(k==='enter')startWave();
+    if(k==='z'){e.preventDefault();undo();}
     if(k==='q')selectTool('none');
     if(k==='x')selectTool('sell');
     if(k==='r'){
@@ -926,8 +961,6 @@ cv.addEventListener('pointerdown',e=>{
 });
 cv.addEventListener('pointermove',e=>{
   updateMouse(e);
-  if(mouse.down&&mouse.btn===0&&(tool==='wall'||tool==='steel'||tool==='sell'))useTool(true);
-  else if(mouse.down&&mouse.btn===2&&state==='play'&&!G.paused)sellAt(mouse.c,mouse.r);
 });
 window.addEventListener('pointerup',()=>{mouse.down=false;});
 cv.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')mouse.in=false;});
