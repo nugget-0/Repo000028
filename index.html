@@ -41,6 +41,7 @@ html,body{height:100%;background:#0b0d17;color:#fff;font-family:system-ui,"Segoe
     <button class="btn alt" id="undoBtn">↶ Undo</button>
     <button class="btn alt" id="rotBtn">↔ Face ◀</button>
     <button class="btn" id="startBtn">▶ Start wave</button>
+    <button class="btn alt" id="expandBtn">⇔ Expand map</button>
     <button class="btn alt" id="pauseBtn">⏸</button>
   </div>
   <div id="wrap">
@@ -50,7 +51,8 @@ html,body{height:100%;background:#0b0d17;color:#fff;font-family:system-ui,"Segoe
         <h1>NUGGET CORE</h1>
         <p>You are the core. Bots pour out of the portal and want to reach you. Build traps out of parts, combine them, and survive.</p>
         <div class="how">
-          <b>You are the Core</b> on the right. You can't move — your only power is building.<br>
+          <b>You are the Core</b> on the right. You can't move — your only power is building. <b>If a single bot touches you, you lose.</b><br>
+          <b>Expand map</b> buys more room — the core moves further from the portal, giving you space for longer trap runs.<br>
           <b>Build</b> pick a part (1–0), click to place · <b>Sell</b> right-click or X · <b>Undo</b> Z<br>
           <b>R</b> flips fans/lasers · <b>Enter</b> starts the wave early (bonus $)<br>
           <b>Combos:</b> Batteries power the parts touching them. Lasers shoot a beam that hits every bot in the row (much stronger with a battery). Fans push bots back into saws &amp; spikes.<br>
@@ -78,7 +80,21 @@ html,body{height:100%;background:#0b0d17;color:#fff;font-family:system-ui,"Segoe
 <script>
 (()=>{
 'use strict';
-const W=1280,H=640,T=32,COLS=40,ROWS=20,GROUND_ROW=18,GY=GROUND_ROW*T,GRAV=2000,SPAWN_COLS=2;
+const H=640,T=32,ROWS=20,GROUND_ROW=18,GY=GROUND_ROW*T,GRAV=2000,SPAWN_COLS=2;
+const START_COLS=30,MAX_COLS=62,EXPAND_COLS=4,MAXW=MAX_COLS*T;
+let COLS=START_COLS,W=COLS*T;
+function expandCost(){return 120+G.expands*90;}
+function expandMap(){
+  if(state!=='play'||!G||G.paused)return;
+  if(COLS>=MAX_COLS){toast('Map is already max size','#9ad0ff');return;}
+  const cost=expandCost();
+  if(G.money<cost){toast('Need $'+cost+' to expand','#ff8a8a');return;}
+  G.money-=cost;G.expands++;
+  COLS=Math.min(MAX_COLS,COLS+EXPAND_COLS);W=COLS*T;P.x=W-80;
+  resize();
+  toast('Map expanded! The core moved further away.','#7dffb0');
+  sfx(260,0.3,'triangle',0.05,400);
+}
 const cv=document.getElementById('c'),ctx=cv.getContext('2d'),wrap=document.getElementById('wrap');
 let base=1;
 function resize(){
@@ -125,9 +141,10 @@ let best=0;
 try{best=parseInt(localStorage.getItem('nuggetcore_best')||'0',10)||0;}catch(e){}
 
 function newGame(){
-  grid=Array.from({length:ROWS},()=>Array(COLS).fill(null));
+  COLS=START_COLS;W=COLS*T;resize();
+  grid=Array.from({length:ROWS},()=>Array(MAX_COLS).fill(null));
   partList=[];bots=[];bullets=[];particles=[];floats=[];toasts=[];
-  G={money:150,wave:0,phase:'build',timer:30,queue:[],spawnT:0,adapt:{},dmgLog:{},kills:0,shake:0,paused:false,time:0};
+  G={money:150,wave:0,phase:'build',timer:30,queue:[],spawnT:0,adapt:{},dmgLog:{},kills:0,shake:0,paused:false,time:0,expands:0,killer:null};
   P={x:W-80,y:GY-72,w:44,h:72,hp:150,maxHp:150,hurtT:0,lastHit:9};
   undoStack=[];
   toast('Build defenses! Bots come out of the portal on the left.','#ffc83d');
@@ -435,10 +452,7 @@ function updateBot(b,dt){
     }
   }
   b.push=0;
-  if(overlap(b,P)){
-    P.hp-=d.contact*dt;P.hurtT=0.15;P.lastHit=0;
-    if(Math.random()<dt*5)sfx(120,0.05,'square',0.03);
-  }
+  if(overlap(b,P)&&state==='play'){P.hp=0;P.hurtT=1;G.killer=b.type;}
 }
 
 // ---------- waves ----------
@@ -508,8 +522,9 @@ function update(dt){
 }
 
 // ---------- drawing ----------
-const bg=document.createElement('canvas');bg.width=W;bg.height=H;
+const bg=document.createElement('canvas');bg.width=MAXW;bg.height=H;
 (function buildBg(){
+  const W=MAXW,COLS=MAX_COLS;
   const g=bg.getContext('2d');
   const sky=g.createLinearGradient(0,0,0,GY);
   sky.addColorStop(0,'#0c0f2e');sky.addColorStop(0.45,'#2a1d52');sky.addColorStop(0.8,'#8e3f6e');sky.addColorStop(1,'#f0875c');
@@ -704,9 +719,7 @@ function drawHUD(){
   const g=ctx;
   g.fillStyle='rgba(10,12,28,.72)';rr(g,10,10,260,60,10);g.fill();
   g.font='bold 13px system-ui,sans-serif';g.textAlign='left';g.textBaseline='alphabetic';
-  g.fillStyle='#fff';g.fillText('CORE',22,30);
-  g.fillStyle='#2a2f4a';rr(g,70,19,186,13,6);g.fill();
-  const hr=Math.max(0,P.hp/P.maxHp);g.fillStyle=hr>0.5?'#ffd35a':hr>0.25?'#ff9a3d':'#ff4b4b';rr(g,70,19,186*hr,13,6);g.fill();
+  g.fillStyle='#ff9a9a';g.fillText('ONE TOUCH ON THE CORE = YOU LOSE',22,30);
   g.fillStyle='#ffd76a';g.font='bold 19px system-ui,sans-serif';g.fillText('$'+Math.floor(G.money),22,59);
   g.fillStyle='#cfd6ff';g.font='bold 14px system-ui,sans-serif';g.fillText('Wave '+G.wave+'   Kills '+G.kills,120,58);
   // phase
@@ -836,6 +849,10 @@ function refreshUI(){
   const txt=!G||state!=='play'?'▶ Start wave':G.phase==='build'?'▶ Start wave'+(G.timer>=1?' (+$'+Math.floor(G.timer)+')':''):'Wave '+G.wave+' in progress';
   if(sb.textContent!==txt)sb.textContent=txt;
   const dis=!G||state!=='play'||G.phase!=='build';if(sb.disabled!==dis)sb.disabled=dis;
+  const eb=document.getElementById('expandBtn');
+  const et=!G||state!=='play'?'⇔ Expand map':COLS>=MAX_COLS?'⇔ Map maxed':'⇔ Expand map $'+expandCost();
+  if(eb.textContent!==et)eb.textContent=et;
+  const edis=!G||state!=='play'||COLS>=MAX_COLS||G.money<expandCost();if(eb.disabled!==edis)eb.disabled=edis;
 }
 const rotBtn=document.getElementById('rotBtn');
 function setDir(d){placeDir=d;rotBtn.textContent='↔ Face '+(d<0?'◀':'▶');}
@@ -843,6 +860,7 @@ rotBtn.addEventListener('click',()=>setDir(-placeDir));
 document.getElementById('undoBtn').addEventListener('click',undo);
 document.getElementById('startBtn').addEventListener('click',()=>{if(state==='play'&&G)startWave();});
 document.getElementById('pauseBtn').addEventListener('click',togglePause);
+document.getElementById('expandBtn').addEventListener('click',expandMap);
 document.getElementById('resumeBtn').addEventListener('click',togglePause);
 function togglePause(){if(state!=='play')return;G.paused=!G.paused;document.getElementById('pauseOv').classList.toggle('hide',!G.paused);}
 
@@ -863,7 +881,7 @@ function gameOver(){
   sfx(200,0.8,'sawtooth',0.07,-170);
   const reached=Math.max(0,G.wave);
   if(reached>best){best=reached;try{localStorage.setItem('nuggetcore_best',String(best));}catch(e){}}
-  document.getElementById('overTxt').innerHTML='You made it to <b>wave '+reached+'</b> with <b>'+G.kills+'</b> kills.<br>Best: wave '+best;
+  document.getElementById('overTxt').innerHTML='A '+(G.killer||'bot')+' bot touched the core.<br>You made it to <b>wave '+reached+'</b> with <b>'+G.kills+'</b> kills.<br>Best: wave '+best;
   showBest();
   setTimeout(()=>{if(state==='over')document.getElementById('over').classList.remove('hide');},700);
 }
