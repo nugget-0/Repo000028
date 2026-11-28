@@ -355,7 +355,8 @@ function updateParts(dt){
         for(const b of bots){if(b.dead)continue;
           if(rectHit(b,fx0,py-6,range,T+12)){
             const dist=Math.abs(b.x+b.w/2-edge);
-            b.push+=p.dir*(p.powered?420:250)*(1-0.7*Math.min(1,dist/range))*(BOTS[b.type].push||1);
+            // slows bots down (never fully stops them): up to 45% of their speed, 65% with a battery, weaker further away
+            b.push+=p.dir*b.speed*(p.powered?0.65:0.45)*(1-0.6*Math.min(1,dist/range))*(BOTS[b.type].push||1);
           }}
         if(Math.random()<dt*(p.powered?14:8))particles.push({x:edge,y:py+rand(6,T-6),vx:p.dir*rand(250,420),vy:0,life:0.5,max:0.5,col:'rgba(220,240,255,.7)',size:1.6,grav:0,line:1});
         break;}
@@ -422,6 +423,7 @@ function attackCell(b,c,r,dt){
 }
 function updateBot(b,dt){
   const d=BOTS[b.type];
+  {const cap=b.speed*0.7;b.push=Math.max(-cap,Math.min(cap,b.push));} // stacked fans can't freeze bots
   b.anim+=dt;b.flash=Math.max(0,b.flash-dt);b.atkT=Math.max(0,b.atkT-dt);b.slowT=Math.max(0,b.slowT-dt);b.jumpCd=Math.max(0,b.jumpCd-dt);
   const tx=P.x+P.w/2,ty=P.y+P.h/2,bx=b.x+b.w/2,by=b.y+b.h/2;
   if(b.flying){
